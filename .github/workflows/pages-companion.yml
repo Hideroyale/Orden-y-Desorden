@@ -1,0 +1,36 @@
+name: Companion para iPhone (web)
+# Publica en GitHub Pages la web de Companion adjunta a una Release.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release de la que sacar la web
+        default: v0.65.0
+        required: true
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.publicar.outputs.page_url }}
+    steps:
+      - name: Descargar la web de la Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p 'OYD_Companion_iPhone_*.zip' -D descarga
+          unzip -q descarga/*.zip -d sitio
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: sitio
+      - id: publicar
+        uses: actions/deploy-pages@v4

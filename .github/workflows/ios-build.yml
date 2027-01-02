@@ -1,0 +1,80 @@
+name: Juego para iPhone (sin firma)
+# Compila en un Mac de GitHub el proyecto de Xcode adjunto a una release en borrador y le añade el .ipa.
+# El .ipa va sin firmar: cada persona lo firma al instalarlo con su cuenta de Apple.
+on:
+  push:
+    branches: [ios-build]
+permissions:
+  contents: write
+env:
+  TAG: v0.71.1-ios
+  IPA: OrdenYDesorden-0.71.1-76.ipa
+  BUNDLE: com.ordenydesorden.juego
+jobs:
+  compilar:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - name: Descargar el proyecto
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p OYD_iOS_proyecto.zip -D .
+          mkdir xcode && unzip -q OYD_iOS_proyecto.zip -d xcode && rm OYD_iOS_proyecto.zip
+          xcodebuild -version
+          cd xcode && xcodebuild -list -project OrdenYDesorden.xcodeproj
+      - name: Compilar para iPhone
+        run: |
+          cd xcode
+          xcodebuild -project OrdenYDesorden.xcodeproj -scheme OrdenYDesorden -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath ../movil \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build > ../movil.log 2>&1 \
+            || { grep -nE 'error:|BUILD FAILED' ../movil.log | head -40; tail -40 ../movil.log; exit 1; }
+          tail -3 ../movil.log
+      - name: Empaquetar y comprobar el .ipa
+        run: |
+          mkdir Payload
+          cp -R movil/Build/Products/Release-iphoneos/*.app Payload/
+          APP=$(ls -d Payload/*.app)
+          plutil -p "$APP/Info.plist" | grep -E 'CFBundleIdentifier|CFBundleShortVersionString|CFBundleVersion|MinimumOSVersion|CFBundleExecutable'
+          EXE=$(plutil -extract CFBundleExecutable raw "$APP/Info.plist")
+          lipo -info "$APP/$EXE"
+          ls -l "$APP"
+          zip -qry "$IPA" Payload
+          ls -l "$IPA"
+          shasum -a 256 "$IPA"
+      - name: Adjuntar el .ipa al borrador
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$TAG" "$IPA" -R "$GITHUB_REPOSITORY" --clobber
+          rm "$IPA"
+      - name: Arrancarlo en un iPhone simulado
+        continue-on-error: true
+        run: |
+          cd xcode
+          xcodebuild -project OrdenYDesorden.xcodeproj -scheme OrdenYDesorden -configuration Release \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ../simu \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build > ../simu.log 2>&1 \
+            || { grep -nE 'error:|BUILD FAILED' ../simu.log | head -40; exit 1; }
+          cd ..
+          UDID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))] | last | .udid')
+          xcrun simctl list devices available | grep "$UDID"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" simu/Build/Products/Release-iphonesimulator/*.app
+          mkdir pruebas
+          xcrun simctl launch --console-pty --terminate-running-process "$UDID" "$BUNDLE" > pruebas/consola.log 2>&1 &
+          for s in 45 90 180; do
+            sleep $((s - ${antes:-0})); antes=$s
+            xcrun simctl io "$UDID" screenshot "pruebas/a_los_${s}s.png" || true
+            xcrun simctl spawn "$UDID" launchctl list | grep -i ordenydesorden || echo "a los ${s}s ya no está abierto"
+          done
+          head -c 20000 pruebas/consola.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: pruebas-ios
+          path: pruebas
+          if-no-files-found: ignore
+          retention-days: 7

@@ -99,10 +99,16 @@ jobs:
           for i in $(seq 1 60); do
             sleep 20
             L="$DATOS/Documents/ci.log"
+            if ! xcrun simctl spawn "$UDID" launchctl list | grep -qi ordenydesorden; then echo "CI murio hacia los $((i*20)) s"; foto final; partida=2; break; fi
             if [ $menu = 0 ] && grep -q 'menu:' "$L" 2>/dev/null; then foto menu; menu=1; fi
             if [ $partida = 0 ] && grep -q 'partida en marcha' "$L" 2>/dev/null; then sleep 30; foto partida; partida=1; break; fi
           done
           [ $partida = 0 ] && foto final
+          echo "CI memoria del Mac: $(sysctl -n hw.memsize)"
+          cp "$HOME"/Library/Logs/DiagnosticReports/OrdenYDesorden* pruebas/ 2>/dev/null || true
+          for r in pruebas/*.ips; do [ -f "$r" ] && echo "CI informe $r" && head -c 6000 "$r"; done
+          xcrun simctl spawn "$UDID" log show --last 30m --style compact --predicate 'eventMessage CONTAINS "ordenydesorden" OR process == "OrdenYDesorden"' 2>/dev/null | grep -iE 'crash|exception|jetsam|memory|terminat|signal|SIG|fault' | tail -40 > pruebas/sistema.log || true
+          cat pruebas/sistema.log | sed 's/^/CI sys /' | tail -25
           cp "$DATOS"/Documents/logs/godot*.log pruebas/ 2>/dev/null || true
           grep -h -A4 -E 'SCRIPT ERROR|USER ERROR|ERROR:' pruebas/godot*.log | head -60 || true
           if xcrun simctl spawn "$UDID" launchctl list | grep -qi ordenydesorden; then echo "CI sigue abierto al terminar"; else echo "CI se ha cerrado"; fi

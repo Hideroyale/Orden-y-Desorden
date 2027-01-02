@@ -7,8 +7,8 @@ on:
 permissions:
   contents: write
 env:
-  TAG: v0.71.1-ios
-  IPA: OrdenYDesorden-0.71.1-76.ipa
+  TAG: v0.72.0-ios
+  IPA: OrdenYDesorden-0.72.0-77.ipa
   BUNDLE: com.ordenydesorden.juego
 jobs:
   compilar:

@@ -84,7 +84,7 @@ jobs:
           		paso = 4
           FIN
           APP=$(ls -d simu/Build/Products/Release-iphonesimulator/*.app)
-          printf '[autoload]\n\nPruebaCI="*user://prueba_ci.gd"\n' > "$APP/override.cfg"
+          printf '[autoload]\n\nPruebaCI="*user://prueba_ci.gd"\n\n[debug]\n\nfile_logging/enable_file_logging=true\nfile_logging/enable_file_logging.ios=true\n' > "$APP/override.cfg"
           UDID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone 1"))] | last | .udid')
           xcrun simctl boot "$UDID"
           xcrun simctl bootstatus "$UDID" -b > /dev/null
@@ -95,6 +95,7 @@ jobs:
           xcrun simctl launch --console-pty --terminate-running-process "$UDID" com.ordenydesorden.juego > pruebas/consola.log 2>&1 &
           foto() { xcrun simctl io "$UDID" screenshot "pruebas/$1.png" > /dev/null 2>&1 && ./leer "pruebas/$1.png"; }
           menu=0; partida=0
+          ( sleep 240; xcrun simctl io "$UDID" screenshot pruebas/a_los_4min.png >/dev/null 2>&1; sleep 240; xcrun simctl io "$UDID" screenshot pruebas/a_los_8min.png >/dev/null 2>&1 ) &
           for i in $(seq 1 60); do
             sleep 20
             L="$DATOS/Documents/ci.log"
@@ -102,6 +103,8 @@ jobs:
             if [ $partida = 0 ] && grep -q 'partida en marcha' "$L" 2>/dev/null; then sleep 30; foto partida; partida=1; break; fi
           done
           [ $partida = 0 ] && foto final
+          cp "$DATOS"/Documents/logs/godot*.log pruebas/ 2>/dev/null || true
+          grep -h -A4 -E 'SCRIPT ERROR|USER ERROR|ERROR:' pruebas/godot*.log | head -60 || true
           if xcrun simctl spawn "$UDID" launchctl list | grep -qi ordenydesorden; then echo "CI sigue abierto al terminar"; else echo "CI se ha cerrado"; fi
           cat "$DATOS/Documents/ci.log" || echo "CI sin registro"
           grep -E 'SCRIPT ERROR|ERROR:|Base 0' pruebas/consola.log | head -30 || true

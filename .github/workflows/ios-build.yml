@@ -12,7 +12,7 @@ env:
   BUNDLE: com.ordenydesorden.juego
 jobs:
   compilar:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
       - name: Descargar el proyecto
@@ -55,7 +55,7 @@ jobs:
           cd xcode
           xcodebuild -project OrdenYDesorden.xcodeproj -scheme OrdenYDesorden -configuration Release \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ../simu \
-            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build > ../simu.log 2>&1 \
+            ARCHS="$(uname -m)" CODE_SIGNING_ALLOWED=NO build > ../simu.log 2>&1 \
             || { grep -nE 'error:|BUILD FAILED' ../simu.log | head -40; exit 1; }
           cd ..
           UDID=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))] | last | .udid')

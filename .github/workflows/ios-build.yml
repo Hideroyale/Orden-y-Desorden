@@ -15,6 +15,11 @@ jobs:
     runs-on: macos-15-intel
     timeout-minutes: 60
     steps:
+      - name: Elegir Xcode 26 (la plantilla de Godot 4.7 usa el SDK de iOS 26)
+        run: |
+          ls -d /Applications/Xcode*.app
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
+          xcodebuild -version
       - name: Descargar el proyecto
         env:
           GH_TOKEN: ${{ github.token }}
